@@ -328,16 +328,12 @@ public:
 
     bool createOrUpdateBook(const Book& book) {
         string isbn = book.isbn;
-        bookFile.open(bookFilename, ios::out | ios::binary | ios::app);
+        bookFile.open(bookFilename, ios::in | ios::out | ios::binary);
 
         if (bookExists(isbn)) {
-            bookFile.close();
-            bookFile.open(bookFilename, ios::in | ios::out | ios::binary);
             long pos = bookIndex[isbn];
             bookFile.seekp(pos);
         } else {
-            bookFile.close();
-            bookFile.open(bookFilename, ios::in | ios::out | ios::binary | ios::app);
             bookFile.seekp(0, ios::end);
             long pos = bookFile.tellp();
             bookIndex[isbn] = pos;
@@ -431,7 +427,10 @@ public:
 
     vector<Book> getAllBooks() {
         vector<Book> books;
-        bookFile.open(bookFilename, ios::in | ios::binary);
+        bookFile.open(bookFilename, ios::in | ios::binary | ios::out);
+        if (!bookFile.is_open()) {
+            return books;
+        }
         Book book;
         while (bookFile.read(reinterpret_cast<char*>(&book), sizeof(Book))) {
             if (book.isbn[0] != '\0') {
@@ -1349,19 +1348,30 @@ private:
         Book book = bookManager.getBook(selectedISBN);
 
         if (newISBN != selectedISBN) {
+            // Special handling for ISBN change
             book.setISBN(newISBN);
+            if (!newName.empty()) book.setName(newName);
+            if (!newAuthor.empty()) book.setAuthor(newAuthor);
+            if (!newKeyword.empty()) book.setKeyword(newKeyword);
+            if (hasPrice) book.price = newPrice;
+            bookManager.changeISBN(selectedISBN, newISBN);
+            // Update other fields after ISBN change
+            if (!newName.empty() || !newAuthor.empty() || !newKeyword.empty() || hasPrice) {
+                book = bookManager.getBook(newISBN);
+                if (!newName.empty()) book.setName(newName);
+                if (!newAuthor.empty()) book.setAuthor(newAuthor);
+                if (!newKeyword.empty()) book.setKeyword(newKeyword);
+                if (hasPrice) book.price = newPrice;
+                bookManager.createOrUpdateBook(book);
+            }
             accountManager.setSelectedBook(newISBN);
-        }
-        if (!newName.empty()) book.setName(newName);
-        if (!newAuthor.empty()) book.setAuthor(newAuthor);
-        if (!newKeyword.empty()) book.setKeyword(newKeyword);
-        if (hasPrice) book.price = newPrice;
-
-        bookManager.createOrUpdateBook(book);
-
-        // Update index if ISBN changed
-        if (newISBN != selectedISBN) {
-            // BookManager handles index update internally
+        } else {
+            // No ISBN change, just update fields
+            if (!newName.empty()) book.setName(newName);
+            if (!newAuthor.empty()) book.setAuthor(newAuthor);
+            if (!newKeyword.empty()) book.setKeyword(newKeyword);
+            if (hasPrice) book.price = newPrice;
+            bookManager.createOrUpdateBook(book);
         }
 
         return true;
